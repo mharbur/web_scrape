@@ -1,0 +1,89 @@
+---
+title: "Scraping a Medium Article"
+format: html
+---
+
+## Overview
+
+Medium actively blocks automated requests (a direct `GET` returns HTTP 403,
+even with a browser `User-Agent`), so this notebook uses the free
+[r.jina.ai](https://r.jina.ai) "reader" proxy, which fetches the rendered
+page server-side and returns clean Markdown/text. A direct `rvest`-based
+fallback is included in case that service is ever unavailable.
+
+```{r setup}
+library(httr)
+library(rvest)
+library(stringr)
+library(purrr)
+```
+
+```{r params}
+article_url <- "https://medium.com/data-science/how-to-deliver-successful-data-science-consulting-projects-d4c25f826c36"
+```
+
+## Method 1: reader proxy (recommended)
+
+```{r fetch-via-reader}
+fetch_medium_article <- function(url) {
+  # r.jina.ai is rate-limited (~20 req/min); a custom User-Agent isn't
+  # needed and can occasionally trigger a 403, so we omit it here.
+  reader_url <- paste0("https://r.jina.ai/", url)
+  resp <- GET(reader_url)
+  stop_for_status(resp)
+  content(resp, as = "text", encoding = "UTF-8")
+}
+
+article_text <- fetch_medium_article(article_url)
+cat(str_sub(article_text, 1, 500))
+```
+
+```{r parse-metadata}
+extract_field <- function(text, label) {
+  pattern <- paste0("^", label, ": (.*)$")
+  m <- str_match(text, regex(pattern, multiline = TRUE))
+  m[, 2]
+}
+
+title <- extract_field(article_text, "Title")
+published <- extract_field(article_text, "Published Time")
+
+# Body starts after the "Markdown Content:" marker
+body <- str_split_fixed(article_text, "Markdown Content:", 2)[, 2] |>
+  str_trim()
+
+list(title = title, published = published)
+```
+
+```{r save-output}
+dir.create("../processed_files", showWarnings = FALSE)
+writeLines(body, "../processed_files/data_science_consulting_projects.md")
+```
+
+## Method 2: direct `rvest` (fallback, currently blocked)
+
+Medium returns 403 for this approach as of this writing; kept here for
+reference / in case access rules change.
+
+```{r fallback, eval=FALSE}
+page <- read_html(article_url)
+
+title_fallback <- page |>
+  html_element("h1") |>
+  html_text2()
+
+paragraphs <- page |>
+  html_elements("article p") |>
+  html_text2()
+
+title_fallback
+paragraphs
+```
+
+## Result
+
+```{r show-result}
+title
+published
+cat(str_sub(body, 1, 1000))
+```

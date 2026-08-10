@@ -1,0 +1,62 @@
+---
+title: "Scraping a Substack Article"
+format: html
+---
+
+## Overview
+
+Unlike Medium, Substack does not block a direct `GET` request (a plain
+`rvest::read_html()` call returns HTTP 200), so this notebook scrapes the
+post directly rather than relying on a reader proxy.
+
+```{r setup}
+library(httr)
+library(rvest)
+library(stringr)
+```
+
+```{r params}
+article_url <- "https://seattledataguy.substack.com/p/how-i-left-facebook-to-forge-my-path"
+```
+
+## Fetch and parse
+
+```{r fetch}
+resp <- GET(article_url, user_agent("Mozilla/5.0"))
+stop_for_status(resp)
+page <- read_html(resp)
+```
+
+```{r parse-metadata}
+# The first h1 is the newsletter name; the post title is the second.
+title <- page |>
+  html_elements("h1[class*=title]") |>
+  html_text2() |>
+  tail(1)
+
+published <- page |>
+  html_elements("time") |>
+  html_attr("datetime") |>
+  head(1)
+
+list(title = title, published = published)
+```
+
+```{r parse-body}
+body <- page |>
+  html_elements("div.body.markup") |>
+  html_text2()
+```
+
+```{r save-output}
+dir.create("../processed_files", showWarnings = FALSE)
+writeLines(body, "../processed_files/how_i_left_facebook_data_consulting.md")
+```
+
+## Result
+
+```{r show-result}
+title
+published
+cat(str_sub(body, 1, 1000))
+```
